@@ -1,0 +1,7 @@
+name: duplication_documented_fixture
+description: Fixture package for duplicate code across documented members.
+publish_to: none
+version: 0.0.0
+
+environment:
+  sdk: ^3.6.0

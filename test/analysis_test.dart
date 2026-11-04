@@ -280,6 +280,16 @@ void main() {
       expect(defaultFindings, isNotEmpty);
       expect(filteredFindings, isEmpty);
     });
+
+    test('does not run a block across documented members', () async {
+      final findings = await analyze(
+        p.absolute('test', 'fixtures', 'duplication_documented'),
+        checks: {Check.duplication},
+        minBlockSize: 10,
+      );
+
+      expect(findings, isEmpty);
+    });
   });
 
   group('complexity check', () {

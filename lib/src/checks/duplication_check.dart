@@ -247,7 +247,7 @@ class DuplicationCheck {
   Set<int> _declarationStarts(CompilationUnit unit) {
     final starts = <int>{};
     for (final declaration in unit.declarations) {
-      starts.add(declaration.offset);
+      starts.add(_codeStart(declaration));
       final members = switch (declaration) {
         ClassDeclaration() => declaration.body.members,
         MixinDeclaration() => declaration.body.members,
@@ -257,11 +257,21 @@ class DuplicationCheck {
         _ => const <ClassMember>[],
       };
       for (final member in members) {
-        starts.add(member.offset);
+        starts.add(_codeStart(member));
       }
     }
     return starts;
   }
+
+  /// The offset of the first token of [node] that the token chain contains:
+  /// its first annotation, else the token after its doc comment.
+  ///
+  /// [AnnotatedNode.offset] is the offset of the doc comment, and comments are
+  /// not part of the token chain, so a documented declaration would get no
+  /// boundary at all.
+  int _codeStart(AnnotatedNode node) => node.metadata.isNotEmpty
+      ? node.metadata.first.offset
+      : node.firstTokenAfterCommentAndMetadata.offset;
 
   bool _inside(int offset, List<_Range> ranges) {
     for (final range in ranges) {
