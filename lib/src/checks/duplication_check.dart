@@ -51,6 +51,7 @@ class DuplicationCheck {
 
     candidates.sort((a, b) => b.length.compareTo(a.length));
 
+    final ranks = _ranks(suffixes);
     final findings = <Finding>[];
     final accepted = <_Range>[];
     final seen = <String>{};
@@ -60,7 +61,7 @@ class DuplicationCheck {
       final key = _sequenceKey(tokens, candidate.start, candidate.length);
       if (!seen.add(key)) continue;
 
-      final occurrences = _occurrences(tokens, suffixes, candidate);
+      final occurrences = _occurrences(tokens, suffixes, ranks, candidate);
       if (occurrences.length < 2) continue;
 
       accepted.addAll(
@@ -97,15 +98,37 @@ class DuplicationCheck {
     );
   }
 
+  /// The position of every suffix in the sorted suffix array.
+  List<int> _ranks(List<int> suffixes) {
+    final ranks = List<int>.filled(suffixes.length, 0);
+    for (var i = 0; i < suffixes.length; i++) {
+      ranks[suffixes[i]] = i;
+    }
+    return ranks;
+  }
+
   List<_Occurrence> _occurrences(
     List<_LexToken> tokens,
     List<int> suffixes,
+    List<int> ranks,
     _Candidate candidate,
   ) {
     final sequence = _sequence(tokens, candidate.start, candidate.length);
     final occurrences = <_Occurrence>[];
 
-    for (final suffix in suffixes) {
+    // Every suffix that starts with [sequence] sits in one contiguous run of
+    // the sorted suffix array around the candidate's own rank, so only that
+    // run is scanned, in the same suffix-array order as a full scan.
+    var low = ranks[candidate.start];
+    while (low > 0 && _matches(tokens, suffixes[low - 1], sequence)) {
+      low--;
+    }
+    var high = ranks[candidate.start];
+    while (high + 1 < suffixes.length &&
+        _matches(tokens, suffixes[high + 1], sequence)) {
+      high++;
+    }
+    for (final suffix in suffixes.getRange(low, high + 1)) {
       if (!_matches(tokens, suffix, sequence)) continue;
       final token = tokens[suffix];
       final occurrence = _Occurrence(suffix, token.file, token.line);
