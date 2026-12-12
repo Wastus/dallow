@@ -4,6 +4,7 @@
 // on fragments; declaration nodes expose `declaredFragment` rather than
 // `declaredElement`.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -13,8 +14,12 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/file_system/file_system.dart' show ResourceProvider;
+import 'package:analyzer/file_system/overlay_file_system.dart';
+import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:path/path.dart' as p;
 import 'package:pubspec_parse/pubspec_parse.dart';
+import 'package:yaml/yaml.dart';
 
 /// Thrown when no Dart SDK can be located to back the analyzer. dallow
 /// resolves the package against a real SDK, so one must be discoverable.
@@ -247,6 +252,8 @@ class CodeGraph {
     final collection = AnalysisContextCollection(
       includedPaths: [rootPath],
       sdkPath: sdk,
+      resourceProvider:
+          applicationLib ? _resourcesWithGeneratedFiles(rootPath) : null,
     );
 
     final paths = <String>[];
@@ -657,6 +664,80 @@ class CodeGraph {
     if (offset == null || offset < 0) return 0;
     return result.lineInfo.getLocation(offset).lineNumber;
   }
+
+  /// A file system that shows the generated files `analysis_options.yaml`
+  /// leaves out of the analysis (`exclude: ['**/*.g.dart']` is the usual line,
+  /// since nobody may fix a lint in them) as analysed, by overlaying each
+  /// options file with a copy that does not exclude them. They hold the other
+  /// half of the code: the generated table that overrides the column getters
+  /// of a drift table class, the `_$FromJson` a `fromJson` calls. Without
+  /// them, whatever only generated code uses would look unused. Every other
+  /// option, and every other exclusion, is kept.
+  static ResourceProvider _resourcesWithGeneratedFiles(String rootPath) {
+    final provider = OverlayResourceProvider(PhysicalResourceProvider.INSTANCE);
+    for (final file in _optionsFilesAround(rootPath)) {
+      final text = _withoutGeneratedExcludes(file.readAsStringSync());
+      if (text != null) {
+        provider.setOverlay(file.path, content: text, modificationStamp: 0);
+      }
+    }
+    return provider;
+  }
+
+  /// The `analysis_options.yaml` files that can govern [rootPath]: those of
+  /// the directories above it and of every directory below it.
+  static Iterable<File> _optionsFilesAround(String rootPath) sync* {
+    for (var dir = rootPath;; dir = p.dirname(dir)) {
+      final file = File(p.join(dir, _optionsName));
+      if (file.existsSync()) yield file;
+      if (p.dirname(dir) == dir) break;
+    }
+    final pending = [Directory(rootPath)];
+    while (pending.isNotEmpty) {
+      for (final entity in pending.removeLast().listSync(followLinks: false)) {
+        final name = p.basename(entity.path);
+        if (entity is Directory) {
+          if (!name.startsWith('.') && name != 'build') pending.add(entity);
+        } else if (entity is File && name == _optionsName) {
+          if (p.dirname(entity.path) != rootPath) yield entity;
+        }
+      }
+    }
+  }
+
+  static const _optionsName = 'analysis_options.yaml';
+
+  /// The text of an options file without the generated-file patterns of its
+  /// `analyzer: exclude:` list, as JSON (which is YAML), or null when there is
+  /// nothing to change.
+  static String? _withoutGeneratedExcludes(String text) {
+    try {
+      final options = _plain(loadYaml(text));
+      if (options is! Map<String, dynamic>) return null;
+      final analyzer = options['analyzer'];
+      if (analyzer is! Map<String, dynamic>) return null;
+      final exclude = analyzer['exclude'];
+      if (exclude is! List<dynamic>) return null;
+      final kept = [
+        for (final pattern in exclude)
+          if (!(pattern is String && _isGeneratedFile(pattern))) pattern,
+      ];
+      if (kept.length == exclude.length) return null;
+      analyzer['exclude'] = kept;
+      return jsonEncode(options);
+    } on YamlException {
+      return null;
+    }
+  }
+
+  /// [node] as plain maps and lists, which `jsonEncode` accepts.
+  static Object? _plain(Object? node) => switch (node) {
+        YamlMap() => {
+            for (final e in node.entries) '${e.key}': _plain(e.value)
+          },
+        YamlList() => [for (final e in node) _plain(e)],
+        _ => node,
+      };
 
   static bool _isGeneratedFile(String relativePath) =>
       _generatedSuffixes.any(relativePath.endsWith);

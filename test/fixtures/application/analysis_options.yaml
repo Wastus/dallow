@@ -1,0 +1,8 @@
+# Nobody may fix a lint in a generated file, so the analyzer leaves them out.
+# The dead-code check of an application still has to read them.
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - lib/excluded/**
+    - "**/*.freezed.dart"
+    - "**/*.mocks.dart"

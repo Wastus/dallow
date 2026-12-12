@@ -116,6 +116,17 @@ void main() {
       }
     });
 
+    test('reads the generated files an analysis_options.yaml excludes', () {
+      // The fixture's options exclude them; reading them is what lets a
+      // generated declaration keep alive what only it uses.
+      expect(symbols, isNot(contains('helperOfGeneratedCode')));
+      expect(symbols, isNot(contains('ColumnsDefinition.title')));
+    });
+
+    test('keeps every other exclusion of analysis_options.yaml', () {
+      expect(symbols, isNot(contains('unusedInExcludedDirectory')));
+    });
+
     test('lets a reachable generated declaration keep what it uses', () {
       expect(symbols, isNot(contains('describeGenerated')));
       expect(symbols, isNot(contains('helperOfGeneratedCode')));

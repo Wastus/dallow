@@ -1,4 +1,4 @@
-import 'columns.dart';
+import 'columns.g.dart';
 import 'dead.dart';
 import 'entry.dart';
 import 'inherit.dart';

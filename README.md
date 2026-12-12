@@ -116,7 +116,10 @@ several) analyses that package so:
   `toJson` method, and the members that take part in inheritance as before;
 - a declaration in a generated file (`*.g.dart`, `*.freezed.dart`,
   `*.mocks.dart`) is never reported, but still keeps alive what it uses when it
-  is reachable.
+  is reachable. These files are read even when `analysis_options.yaml` lists
+  them under `analyzer: exclude:` (every other exclusion is kept): the generated
+  table class that overrides the columns of a drift table class is where those
+  columns are used.
 
 ```sh
 dallow dead-code -r . --application my_app   # my_app is a package of the repo
