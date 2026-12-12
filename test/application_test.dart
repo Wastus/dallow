@@ -175,6 +175,35 @@ void main() {
     });
   });
 
+  group('generated files of an application', () {
+    // The checks of a hand-written file stay; those of a generated one do not
+    // apply, since nobody may change the file to satisfy them.
+    test('add no complexity finding', () async {
+      final findings = await analyze(
+        fixture,
+        checks: {Check.complexity},
+        maxComplexity: minComplexityThreshold,
+        applications: {'application_fixture'},
+      );
+      final files = findings
+          .where((f) => f.kind == CheckKind.highComplexity)
+          .map((f) => f.file)
+          .toSet();
+      expect(files, contains('lib/operators.dart'));
+      expect(files.where((f) => f!.endsWith('.g.dart')), isEmpty);
+    });
+
+    test('add no import cycle', () async {
+      final findings = await analyze(
+        fixture,
+        checks: {Check.circularImports},
+        applications: {'application_fixture'},
+      );
+      expect(
+          findings.where((f) => f.kind == CheckKind.circularImport), isEmpty);
+    });
+  });
+
   group('--application in a monorepo', () {
     late Map<String, Set<String?>> byPackage;
 

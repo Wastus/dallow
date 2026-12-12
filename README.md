@@ -119,7 +119,8 @@ several) analyses that package so:
   is reachable. These files are read even when `analysis_options.yaml` lists
   them under `analyzer: exclude:` (every other exclusion is kept): the generated
   table class that overrides the columns of a drift table class is where those
-  columns are used.
+  columns are used. No check reports on a generated file: its imports and the
+  complexity of its functions are not counted either.
 
 ```sh
 dallow dead-code -r . --application my_app   # my_app is a package of the repo

@@ -286,8 +286,12 @@ class CodeGraph {
     for (final unit in resolvedUnits) {
       graph
         .._registerReferences(unit)
+        .._registerExportedApi(unit);
+      // An application reads its generated files for what they reference;
+      // their imports and complexity are the generator's, not findings.
+      if (applicationLib && _isGeneratedFile(unit.path)) continue;
+      graph
         .._registerImports(unit)
-        .._registerExportedApi(unit)
         .._registerComplexity(unit);
     }
     for (final unit in resolvedUnits) {

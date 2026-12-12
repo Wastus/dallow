@@ -11,8 +11,9 @@
   `*.mocks.dart` files are never reported but still pass reachability on. With
   `--recursive` only the named packages change; a name no analysed package has
   exits `64`. Generated files are read even when `analysis_options.yaml`
-  excludes them, so that they keep alive what only they use. Without the
-  option nothing changes.
+  excludes them, so that they keep alive what only they use; their imports and
+  the complexity of their functions are not counted. Without the option nothing
+  changes.
 - Dead code: the reference graph follows operators (binary, prefix, postfix,
   index and compound assignment), an implicit `call()` of an object, the
   getters an object pattern reads (`Type(:final getter)`), and a member reached
