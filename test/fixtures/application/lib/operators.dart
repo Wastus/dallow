@@ -79,3 +79,34 @@ void usesGeneric() {
   generic.stored;
   generic + generic;
 }
+
+// `value++` and `--value` read and write the variable or field in one
+// expression and name no identifier that resolves to it: only the read and
+// write elements of the expression connect it to the declaration.
+class Counters {
+  static int total = 0;
+
+  int postfixed = 0;
+
+  int prefixed = 0;
+
+  // Never touched: reported.
+  int untouched = 0;
+}
+
+class Slots {
+  int operator [](int index) => index;
+
+  void operator []=(int index, int value) {}
+}
+
+int tally = 0;
+
+void usesIncrements() {
+  final counters = Counters();
+  counters.postfixed++;
+  --counters.prefixed;
+  Counters.total++;
+  tally--;
+  Slots()[0]++;
+}

@@ -168,6 +168,16 @@ void main() {
       expect(symbols, contains('Generic.unusedGeneric'));
     });
 
+    test('counts a field or variable that only ++ and -- touch', () {
+      expect(symbols, isNot(contains('Counters.postfixed')));
+      expect(symbols, isNot(contains('Counters.prefixed')));
+      expect(symbols, isNot(contains('Counters.total')));
+      expect(symbols, isNot(contains('tally')));
+      expect(symbols, isNot(contains('Slots.[]')));
+      expect(symbols, isNot(contains('Slots.[]=')));
+      expect(symbols, contains('Counters.untouched'));
+    });
+
     test('counts a getter read only by an object pattern', () {
       expect(symbols, isNot(contains('Boxed.value')));
       expect(symbols, isNot(contains('Boxed.other')));

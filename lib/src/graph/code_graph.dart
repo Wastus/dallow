@@ -909,13 +909,19 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitPrefixExpression(PrefixExpression node) {
+    // `++x` and `--x` read and write `x`; `!x` and `-x` have neither element.
     _record(node.element);
+    _record(node.readElement);
+    _record(node.writeElement);
     super.visitPrefixExpression(node);
   }
 
   @override
   void visitPostfixExpression(PostfixExpression node) {
+    // `x++` and `x--` read and write `x`.
     _record(node.element);
+    _record(node.readElement);
+    _record(node.writeElement);
     super.visitPostfixExpression(node);
   }
 

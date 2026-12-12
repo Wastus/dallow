@@ -17,6 +17,7 @@ void main() {
   Payload(name: 'x');
   usesOperators();
   usesGeneric();
+  usesIncrements();
   readsColumns();
   keepEntry();
 }

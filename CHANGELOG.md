@@ -18,7 +18,9 @@
   index and compound assignment), an implicit `call()` of an object, the
   getters an object pattern reads (`Type(:final getter)`), and a member reached
   through a parameterized receiver (`Generic<int>().member`), which were not
-  references before and made such members look unused.
+  references before and made such members look unused. The variable or field
+  that `x++`, `--x` and `a[i]++` read and write is a reference as well: the
+  increment expressions name no identifier that resolves to it.
 - Dead code: an explicit getter or setter that a field of a subclass overrides
   is kept. The lookup of the overridden member stopped at the synthetic field
   behind the getter, so the getter looked unused: the columns of a drift table
