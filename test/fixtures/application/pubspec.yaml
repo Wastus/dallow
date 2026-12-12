@@ -1,0 +1,7 @@
+name: application_fixture
+description: An application package whose lib is internal, so only entrypoints are roots.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0

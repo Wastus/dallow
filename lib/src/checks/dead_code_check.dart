@@ -25,6 +25,15 @@ import 'package:dallow/src/graph/code_graph.dart';
 /// or declared on a non-public-API (e.g. `lib/src`) type. Public members of
 /// public-API classes are never reported — exactly as for top-level symbols.
 ///
+/// **An application** (`--application`, [CodeGraph.applicationLib]) has no
+/// outside caller, so its `lib/` is internal: no symbol there is public API,
+/// the export namespace is no root, and every unreachable top-level symbol and
+/// member is reported. The roots are the consumer files (bin, test, …), a
+/// top-level `main`, elements annotated `@pragma('vm:entry-point')`, every
+/// `toJson` method and the inheritance participants above. Declarations of
+/// generated files (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`) are never
+/// reported, but still pass reachability on to what they use.
+///
 /// The check is deliberately conservative: a false "dead member" is worse than
 /// a miss, so anything reachable through inheritance or an annotation is kept.
 class DeadCodeCheck {
@@ -38,8 +47,7 @@ class DeadCodeCheck {
 
     for (final node in graph.nodes) {
       if (reachable.contains(node)) continue;
-      final isReportable = node.isPrivate || node.isUnderLibSrc;
-      if (!isReportable) continue;
+      if (!_topLevelReportable(node, graph)) continue;
 
       findings.add(
         Finding(
@@ -58,6 +66,7 @@ class DeadCodeCheck {
       if (reachable.contains(node)) continue;
       if (participants.contains(node)) continue;
       if (node.isConsumerFile) continue;
+      if (graph.applicationLib && node.isGenerated) continue;
       // If the enclosing type is itself dead it is already reported; listing
       // its members too would be redundant noise.
       final owner = node.owner;
@@ -84,11 +93,14 @@ class DeadCodeCheck {
 
   Set<CodeNode> _reachableFrom(CodeGraph graph, Set<CodeNode> participants) {
     final seeds = <CodeNode>[
-      ...graph.nodes.where((n) => n.isConsumerFile || n.isPublicApi),
+      ...graph.nodes.where(
+        (n) => n.isConsumerFile || n.isPublicApi || n.isEntryPoint,
+      ),
       ...graph.exportedApi,
       ...graph.memberNodes.where(
         (m) =>
             m.isConsumerFile ||
+            m.isEntryPoint ||
             participants.contains(m) ||
             (!m.isPrivate && _enclosingIsPublicSurface(m, graph)),
       ),
@@ -102,6 +114,14 @@ class DeadCodeCheck {
       queue.addAll(node.references);
     }
     return reachable;
+  }
+
+  /// A top-level symbol is reportable when it is private or internal to a
+  /// library (`lib/src/`). In an application every symbol is internal, except
+  /// what a generator wrote.
+  bool _topLevelReportable(CodeNode node, CodeGraph graph) {
+    if (graph.applicationLib) return !node.isGenerated;
+    return node.isPrivate || node.isUnderLibSrc;
   }
 
   /// A member is reportable when it is private, or its enclosing type is not

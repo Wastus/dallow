@@ -116,6 +116,8 @@ class CodeNode {
     required this.isUnderLibSrc,
     required this.isConsumerFile,
     required this.isPublicApi,
+    this.isGenerated = false,
+    this.isEntryPoint = false,
     this.isMember = false,
     this.owner,
     this.enclosingName,
@@ -139,6 +141,17 @@ class CodeNode {
   /// exported API surface. Always false for members (a member's API status is
   /// derived from its [owner]).
   final bool isPublicApi;
+
+  /// Declared in a generated file (`*.g.dart`, `*.freezed.dart` or
+  /// `*.mocks.dart`), whose code nobody edits: it is part of the graph, but a
+  /// finding about it could only be fixed by changing the generator's input.
+  final bool isGenerated;
+
+  /// Something the runtime or a library calls by name, so it is a root of an
+  /// application: a top-level `main`, an element annotated
+  /// `@pragma('vm:entry-point')` or a `toJson` method (reached by
+  /// `jsonEncode`). Always false outside an application.
+  final bool isEntryPoint;
 
   /// True when this node is a class member (method, getter, setter or field)
   /// rather than a top-level declaration.
@@ -173,9 +186,13 @@ class FunctionComplexity {
 /// The resolved symbol graph for a single package, plus the file-level import
 /// graph used for circular-dependency detection.
 class CodeGraph {
-  CodeGraph._(this.rootPath);
+  CodeGraph._(this.rootPath, {required this.applicationLib});
 
   final String rootPath;
+
+  /// True when the package is an application: its `lib/` is internal, no
+  /// symbol there is public API and nothing is a root because it is exported.
+  final bool applicationLib;
 
   final Map<Element, CodeNode> _nodes = {};
 
@@ -213,7 +230,11 @@ class CodeGraph {
   ///
   /// [sdkPath] overrides Dart SDK discovery; when omitted the SDK is located
   /// via [resolveSdkPath]. Throws [SdkNotFoundException] when none is found.
-  static Future<CodeGraph> build(String rootPath, {String? sdkPath}) async {
+  static Future<CodeGraph> build(
+    String rootPath, {
+    String? sdkPath,
+    bool applicationLib = false,
+  }) async {
     final sdk = sdkPath ?? resolveSdkPath();
     if (sdk == null) {
       throw const SdkNotFoundException(
@@ -222,7 +243,7 @@ class CodeGraph {
       );
     }
 
-    final graph = CodeGraph._(rootPath);
+    final graph = CodeGraph._(rootPath, applicationLib: applicationLib);
     final collection = AnalysisContextCollection(
       includedPaths: [rootPath],
       sdkPath: sdk,
@@ -432,6 +453,9 @@ class CodeGraph {
   /// library. Walking the resolved export namespace captures re-exports and
   /// `show`/`hide` combinators without re-implementing combinator logic.
   void _registerExportedApi(ResolvedUnitResult result) {
+    // Nothing imports the library of an application, so what it exports is
+    // not a root.
+    if (applicationLib) return;
     final library = result.libraryElement;
     if (library.firstFragment.source.fullName != result.path) return;
 
@@ -469,7 +493,10 @@ class CodeGraph {
         isPrivate: isPrivate,
         isUnderLibSrc: isUnderLibSrc,
         isConsumerFile: isConsumerFile,
-        isPublicApi: isUnderLib && !isUnderLibSrc && !isPrivate,
+        isPublicApi:
+            !applicationLib && isUnderLib && !isUnderLibSrc && !isPrivate,
+        isGenerated: _isGeneratedFile(relativePath),
+        isEntryPoint: applicationLib && _isEntryPoint(element),
       );
       _nodes[element] = node;
 
@@ -534,6 +561,8 @@ class CodeGraph {
         isUnderLibSrc: isUnderLibSrc,
         isConsumerFile: isConsumerFile,
         isPublicApi: false,
+        isGenerated: _isGeneratedFile(relativePath),
+        isEntryPoint: applicationLib && _isEntryPoint(element),
         isMember: true,
         owner: owner,
         enclosingName: type.name,
@@ -627,6 +656,28 @@ class CodeGraph {
   int _lineOf(ResolvedUnitResult result, int? offset) {
     if (offset == null || offset < 0) return 0;
     return result.lineInfo.getLocation(offset).lineNumber;
+  }
+
+  static bool _isGeneratedFile(String relativePath) =>
+      _generatedSuffixes.any(relativePath.endsWith);
+
+  static const _generatedSuffixes = ['.g.dart', '.freezed.dart', '.mocks.dart'];
+
+  /// Whether [element] is called by name from outside the code the analyzer
+  /// sees: a top-level `main`, a `toJson` method, or an element annotated
+  /// `@pragma('vm:entry-point')`.
+  static bool _isEntryPoint(Element element) {
+    if (element is TopLevelFunctionElement && element.name == 'main') {
+      return true;
+    }
+    if (element is MethodElement && element.name == 'toJson') return true;
+    return element.metadata.annotations.any(_isEntryPointPragma);
+  }
+
+  static bool _isEntryPointPragma(ElementAnnotation annotation) {
+    final value = annotation.computeConstantValue();
+    return value?.type?.element?.name == 'pragma' &&
+        value?.getField('name')?.toStringValue() == 'vm:entry-point';
   }
 
   static bool _isUnder(String relativePath, String dir) {
@@ -761,7 +812,62 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
     super.visitNamedType(node);
   }
 
-  void _record(Element? referenced) {
+  // The expressions below name no identifier for the member they use: an
+  // operator, an implicit `call` or a getter an object pattern reads. Only the
+  // element the analyzer resolved connects them to the declaration.
+
+  @override
+  void visitBinaryExpression(BinaryExpression node) {
+    _record(node.element);
+    super.visitBinaryExpression(node);
+  }
+
+  @override
+  void visitPrefixExpression(PrefixExpression node) {
+    _record(node.element);
+    super.visitPrefixExpression(node);
+  }
+
+  @override
+  void visitPostfixExpression(PostfixExpression node) {
+    _record(node.element);
+    super.visitPostfixExpression(node);
+  }
+
+  @override
+  void visitIndexExpression(IndexExpression node) {
+    _record(node.element);
+    super.visitIndexExpression(node);
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    // The operator of a compound assignment (`a += b` uses `+`), and the
+    // accessors the left-hand side reads and writes.
+    _record(node.element);
+    _record(node.readElement);
+    _record(node.writeElement);
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitFunctionExpressionInvocation(FunctionExpressionInvocation node) {
+    // `object(arguments)` calls the `call` method of the object's type.
+    _record(node.element);
+    super.visitFunctionExpressionInvocation(node);
+  }
+
+  @override
+  void visitPatternField(PatternField node) {
+    // `Type(:final getter)` reads `getter` without naming it as an expression.
+    _record(node.element);
+    super.visitPatternField(node);
+  }
+
+  void _record(Element? element) {
+    // A member reached through `Generic<int>` is a substituted copy of the
+    // declared member; the graph registers the declaration.
+    final referenced = element?.baseElement;
     if (referenced == null) return;
     final from = _current;
     if (from == null) return;

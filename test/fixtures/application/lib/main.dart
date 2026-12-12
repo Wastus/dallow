@@ -1,0 +1,20 @@
+import 'dead.dart';
+import 'entry.dart';
+import 'inherit.dart';
+import 'json.dart';
+import 'model.g.dart';
+import 'operators.dart';
+import 'used.dart';
+
+// A top-level `main` under lib/ is an entrypoint of the application.
+void main() {
+  usedFromMain();
+  UsedClass().usedMember();
+  describeGenerated();
+  final Shape shape = Circle();
+  shape.name;
+  Payload(name: 'x');
+  usesOperators();
+  usesGeneric();
+  keepEntry();
+}

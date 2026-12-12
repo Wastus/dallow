@@ -1,0 +1,274 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dallow/dallow.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+void main() {
+  final fixture = p.absolute('test', 'fixtures', 'application');
+  final repo = p.absolute('test', 'fixtures', 'application_repo');
+
+  Set<String?> symbolsOf(Iterable<Finding> findings) =>
+      findings.map((f) => f.symbol).toSet();
+
+  group('without --application', () {
+    late List<Finding> findings;
+
+    setUpAll(() async {
+      findings = await analyze(fixture, checks: {Check.deadCode});
+    });
+
+    test('reports nothing that is public', () {
+      final symbols = symbolsOf(findings);
+      expect(symbols, isNot(contains('unusedPublicFunction')));
+      expect(symbols, isNot(contains('UnusedPublicClass')));
+      expect(symbols, isNot(contains('UsedClass.unusedMember')));
+      expect(symbols, isNot(contains('exportedButUnused')));
+    });
+
+    test('still reports a private member that nothing uses', () {
+      expect(symbolsOf(findings), contains('UsedClass._unusedPrivateMember'));
+    });
+  });
+
+  group('with --application', () {
+    late List<Finding> findings;
+    late Set<String?> symbols;
+
+    setUpAll(() async {
+      findings = await analyze(
+        fixture,
+        checks: {Check.deadCode},
+        applications: {'application_fixture'},
+      );
+      symbols = symbolsOf(findings);
+    });
+
+    test('reports an unused public top-level function and class', () {
+      expect(symbols, contains('unusedPublicFunction'));
+      expect(symbols, contains('UnusedPublicClass'));
+      final function = findings.firstWhere(
+        (f) => f.symbol == 'unusedPublicFunction',
+      );
+      expect(function.file, 'lib/dead.dart');
+      expect(function.message, contains('function'));
+    });
+
+    test('reports an unused public member of a reachable class', () {
+      expect(symbols, contains('UsedClass.unusedMember'));
+      expect(symbols, contains('UsedClass._unusedPrivateMember'));
+      expect(symbols, isNot(contains('UsedClass.usedMember')));
+    });
+
+    test('reports what only dead code uses, and the dead code itself', () {
+      expect(symbols, contains('deadCaller'));
+      expect(symbols, contains('usedOnlyByDeadFunction'));
+    });
+
+    test('does not treat an export as a root', () {
+      expect(symbols, contains('exportedButUnused'));
+    });
+
+    test('keeps what the top-level main of lib/ reaches', () {
+      expect(symbols, isNot(contains('main')));
+      expect(symbols, isNot(contains('usedFromMain')));
+      expect(symbols, isNot(contains('UsedClass')));
+    });
+
+    test('keeps what a consumer file such as a test uses', () {
+      expect(symbols, isNot(contains('usedOnlyByTest')));
+    });
+
+    test('keeps a vm:entry-point element, and only the annotated one', () {
+      expect(symbols, isNot(contains('nativeCallback')));
+      expect(symbols, isNot(contains('NativeEntry')));
+      expect(symbols, contains('NativeEntry.unusedMemberOfEntry'));
+    });
+
+    test('keeps toJson and what it uses', () {
+      expect(symbols, isNot(contains('Payload.toJson')));
+      expect(symbols, isNot(contains('encodeName')));
+    });
+
+    test('keeps the members that take part in inheritance', () {
+      expect(symbols, isNot(contains('Shape.area')));
+      expect(symbols, isNot(contains('Circle.area')));
+      expect(symbols, isNot(contains('Circle.name')));
+    });
+
+    test('never reports a declaration of a generated file', () {
+      final generated = findings.where(
+        (f) =>
+            f.file!.endsWith('.g.dart') ||
+            f.file!.endsWith('.freezed.dart') ||
+            f.file!.endsWith('.mocks.dart'),
+      );
+      expect(generated, isEmpty);
+      for (final name in [
+        'unusedInGenerated',
+        'UnusedGeneratedClass',
+        'UnusedGeneratedClass.unusedGeneratedMember',
+        'unusedInFreezed',
+        'unusedInMocks',
+      ]) {
+        expect(symbols, isNot(contains(name)));
+      }
+    });
+
+    test('lets a reachable generated declaration keep what it uses', () {
+      expect(symbols, isNot(contains('describeGenerated')));
+      expect(symbols, isNot(contains('helperOfGeneratedCode')));
+    });
+
+    test('counts an operator used only by an expression', () {
+      // None of these is ever named by an identifier.
+      for (final owner in [
+        'Slash',
+        'Tilde',
+        'Ticker',
+        'Remainder',
+        'Indexed'
+      ]) {
+        expect(
+          symbols.where((s) => s!.startsWith('$owner.')),
+          isEmpty,
+          reason: 'an operator of $owner is used by an expression',
+        );
+      }
+      expect(symbols, contains('UnusedOperators.*'));
+    });
+
+    test('counts an implicit call() of an object', () {
+      expect(symbols, isNot(contains('Callback.call')));
+      expect(symbols, contains('Callback.neverCalled'));
+    });
+
+    test('counts a member used through a parameterized receiver', () {
+      expect(symbols, isNot(contains('Generic.stored')));
+      expect(symbols, isNot(contains('Generic.usedGeneric')));
+      expect(symbols, isNot(contains('Generic.+')));
+      expect(symbols, contains('Generic.unusedGeneric'));
+    });
+
+    test('counts a getter read only by an object pattern', () {
+      expect(symbols, isNot(contains('Boxed.value')));
+      expect(symbols, isNot(contains('Boxed.other')));
+      expect(symbols, contains('Boxed.unread'));
+    });
+  });
+
+  group('--application in a monorepo', () {
+    late Map<String, Set<String?>> byPackage;
+
+    Future<Map<String, Set<String?>>> run(Set<String> applications) async {
+      final findings = await analyzeWorkspace(
+        repo,
+        checks: {Check.deadCode},
+        applications: applications,
+      );
+      return {
+        for (final package in {for (final f in findings) f.package})
+          package!: symbolsOf(findings.where((f) => f.package == package)),
+      };
+    }
+
+    setUpAll(() async => byPackage = await run({'app_package'}));
+
+    test('changes only the named package', () {
+      expect(byPackage['app'], contains('unusedInApp'));
+      expect(byPackage['shared'], isNot(contains('publicApiOfShared')));
+      expect(byPackage['shared'], contains('unusedInternalOfShared'));
+    });
+
+    test('changes nothing without the option', () async {
+      final plain = await run({});
+      expect(plain['app'] ?? <String?>{}, isNot(contains('unusedInApp')));
+      expect(plain['shared'], isNot(contains('publicApiOfShared')));
+      expect(plain['shared'], contains('unusedInternalOfShared'));
+    });
+
+    test('both packages can be named', () async {
+      final both = await run({'app_package', 'shared_package'});
+      expect(both['app'], contains('unusedInApp'));
+      expect(both['shared'], contains('publicApiOfShared'));
+    });
+  });
+
+  group('unknown application names', () {
+    test('are the names no analysed package has', () {
+      expect(
+        unknownApplications({'application_fixture', 'nope'}, [fixture]),
+        ['nope'],
+      );
+      expect(unknownApplications({}, [fixture]), isEmpty);
+    });
+
+    test('are looked up among every package of a workspace', () {
+      final roots = discoverWorkspace(repo).packageRoots;
+      expect(
+        unknownApplications({'app_package', 'shared_package'}, roots),
+        isEmpty,
+      );
+      expect(unknownApplications({'other'}, roots), ['other']);
+    });
+
+    test('are read from the name of the pubspec', () {
+      expect(readPackageName(fixture), 'application_fixture');
+      expect(readPackageName(p.join(fixture, 'lib')), isNull);
+    });
+  });
+
+  group('command line', () {
+    Future<ProcessResult> dallow(List<String> args) => Process.run(
+          Platform.resolvedExecutable,
+          [p.absolute('bin', 'dallow.dart'), ...args],
+        );
+
+    test('exits 64 for a name that is no package', () async {
+      final result = await dallow([
+        'dead-code',
+        fixture,
+        '--application',
+        'nope',
+      ]);
+      expect(result.exitCode, 64);
+      expect(result.stderr, contains('nope'));
+      expect(result.stderr, contains('application_fixture'));
+    });
+
+    test('exits 64 for a name that is no package of the workspace', () async {
+      final result = await dallow([
+        'dead-code',
+        '-r',
+        repo,
+        '--application',
+        'app_package',
+        '--application',
+        'nope',
+      ]);
+      expect(result.exitCode, 64);
+      expect(result.stderr, contains('nope'));
+    });
+
+    test('takes the option once per package and reports with it', () async {
+      final result = await dallow([
+        'dead-code',
+        '-r',
+        repo,
+        '--application',
+        'app_package',
+        '-f',
+        'json',
+        '--fail-on',
+        'never',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final rows = (jsonDecode(result.stdout as String)
+          as Map<String, dynamic>)['findings'] as List<dynamic>;
+      final symbols = rows.map((r) => (r as Map)['symbol']).toSet();
+      expect(symbols, contains('unusedInApp'));
+      expect(symbols, isNot(contains('publicApiOfShared')));
+    });
+  });
+}

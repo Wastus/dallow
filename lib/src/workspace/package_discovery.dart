@@ -252,3 +252,34 @@ RegExp _globToRegExp(String glob) {
   buffer.write(r'$');
   return RegExp(buffer.toString());
 }
+
+/// The `name:` of the pubspec of the package at [packageRoot], or null when
+/// there is no readable pubspec with a name.
+String? readPackageName(String packageRoot) {
+  final file = File(p.join(packageRoot, 'pubspec.yaml'));
+  if (!file.existsSync()) return null;
+  try {
+    final doc = loadYaml(file.readAsStringSync());
+    if (doc is! YamlMap) return null;
+    final value = doc['name'];
+    return value is String && value.isNotEmpty ? value : null;
+  } on YamlException {
+    return null;
+  }
+}
+
+/// The names in [applications] that no package at [packageRoots] has, in
+/// sorted order. `--application` names a package by its pubspec name, so a
+/// name that is none of them is a usage error, not an empty selection.
+List<String> unknownApplications(
+  Set<String> applications,
+  Iterable<String> packageRoots,
+) {
+  final known = {
+    for (final root in packageRoots) readPackageName(root),
+  };
+  return [
+    for (final name in applications)
+      if (!known.contains(name)) name,
+  ]..sort();
+}

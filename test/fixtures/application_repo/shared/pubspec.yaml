@@ -1,0 +1,7 @@
+name: shared_package
+description: A library of a monorepo fixture whose public API stays public.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0

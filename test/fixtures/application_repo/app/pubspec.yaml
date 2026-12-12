@@ -1,0 +1,7 @@
+name: app_package
+description: The application of a monorepo fixture, where only its own lib is internal.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0

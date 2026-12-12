@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Dead code: `--application <package>` (repeatable) analyses the named
+  package as an application. Its `lib/` is internal: no symbol there is public
+  API, the export namespace is no root, and every unreachable top-level symbol
+  and member is reported. The roots are the consumer files, a top-level `main`,
+  elements annotated `@pragma('vm:entry-point')`, every `toJson` method and the
+  inheritance participants. Declarations of `*.g.dart`, `*.freezed.dart` and
+  `*.mocks.dart` files are never reported but still pass reachability on. With
+  `--recursive` only the named packages change; a name no analysed package has
+  exits `64`. Without the option nothing changes.
+- Dead code: the reference graph follows operators (binary, prefix, postfix,
+  index and compound assignment), an implicit `call()` of an object, the
+  getters an object pattern reads (`Type(:final getter)`), and a member reached
+  through a parameterized receiver (`Generic<int>().member`), which were not
+  references before and made such members look unused.
 - Dead code: refuse to analyse a package whose own source cannot be resolved —
   a file the analyzer returns no resolved unit for, or a relative /
   `package:<this package>/` import it cannot find (normally a missing

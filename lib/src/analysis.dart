@@ -52,6 +52,11 @@ enum Check {
 /// Runs the requested [checks] against the package rooted at [rootPath] and
 /// returns the combined findings. The symbol graph is built at most once and
 /// shared across the checks that need it.
+///
+/// A package whose pubspec name is in [applications] is an application: its
+/// `lib/` is internal rather than public API, so the dead-code check reports
+/// any unreachable symbol there (see [DeadCodeCheck]). Other packages are
+/// analysed as libraries, whatever the set holds.
 Future<List<Finding>> analyze(
   String rootPath, {
   Set<Check> checks = const {
@@ -64,12 +69,16 @@ Future<List<Finding>> analyze(
   int? minBlockSize,
   int? maxComplexity,
   bool allowUnresolved = false,
+  Set<String> applications = const {},
 }) async {
   final findings = <Finding>[];
   ComplexityResult? complexityResult;
 
   if (checks.any((c) => c.needsGraph)) {
-    final graph = await CodeGraph.build(rootPath);
+    final graph = await CodeGraph.build(
+      rootPath,
+      applicationLib: applications.contains(readPackageName(rootPath)),
+    );
     if (graph.resolutionProblems.isNotEmpty) {
       if (!allowUnresolved) {
         throw UnresolvedSourceException(graph.resolutionProblems);
@@ -134,6 +143,8 @@ Finding _unresolvedFinding(ResolutionProblem problem) => Finding(
 /// `workspace:` list, then nested `pubspec.yaml` files). Packages are analysed
 /// in sorted-path order and their findings concatenated, so a single
 /// `exitCodeFor` call over the result honours `--fail-on` across every package.
+/// [applications] names, by pubspec name, the packages analysed as
+/// applications (see [analyze]); every other package is unchanged.
 ///
 /// Pass [discovery] to reuse a [WorkspaceDiscovery] already computed by the
 /// caller (e.g. for an empty-workspace guard), so the filesystem walk runs once
@@ -150,6 +161,7 @@ Future<List<Finding>> analyzeWorkspace(
   int? minBlockSize,
   int? maxComplexity,
   bool allowUnresolved = false,
+  Set<String> applications = const {},
   WorkspaceDiscovery? discovery,
 }) async {
   final normalisedRoot = p.normalize(p.absolute(root));
@@ -164,6 +176,7 @@ Future<List<Finding>> analyzeWorkspace(
       minBlockSize: minBlockSize,
       maxComplexity: maxComplexity,
       allowUnresolved: allowUnresolved,
+      applications: applications,
     );
     final relative = p.relative(packageRoot, from: normalisedRoot);
     final label = relative == '.' ? '.' : p.split(relative).join('/');

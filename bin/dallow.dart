@@ -76,6 +76,16 @@ abstract class _CheckCommand extends Command<int> {
         help: 'Maximum cyclomatic complexity before a function is reported. '
             'Defaults to $defaultMaxComplexity.',
       )
+      ..addMultiOption(
+        'application',
+        valueHelp: 'package',
+        help: 'Treat the `lib/` of this package (by its pubspec name) as '
+            'internal: it is an application, so nothing there is public API '
+            'and only `main`, `vm:entry-point` elements, `toJson`, '
+            'inheritance participants and consumer files (bin, test, '
+            'example, …) are roots. Repeat for several packages; with '
+            '--recursive only the named packages change.',
+      )
       ..addFlag(
         'report-unused-ignores',
         negatable: false,
@@ -181,6 +191,23 @@ abstract class _CheckCommand extends Command<int> {
       );
     }
 
+    final applications = (argResults!['application'] as List<String>).toSet();
+    final unknown = unknownApplications(
+      applications,
+      discovery?.packageRoots ?? [root],
+    );
+    if (unknown.isNotEmpty) {
+      final known = {
+        for (final packageRoot in discovery?.packageRoots ?? [root])
+          readPackageName(packageRoot),
+      }.whereType<String>().toList()
+        ..sort();
+      usageException(
+        '--application names no analysed package: ${unknown.join(', ')} '
+        '(packages: ${known.isEmpty ? 'none' : known.join(', ')})',
+      );
+    }
+
     final allowUnresolved = argResults!['allow-unresolved'] as bool;
     final List<Finding> findings;
     try {
@@ -192,6 +219,7 @@ abstract class _CheckCommand extends Command<int> {
               minBlockSize: minBlockSize,
               maxComplexity: maxComplexity,
               allowUnresolved: allowUnresolved,
+              applications: applications,
               discovery: discovery,
             )
           : await analyze(
@@ -201,6 +229,7 @@ abstract class _CheckCommand extends Command<int> {
               minBlockSize: minBlockSize,
               maxComplexity: maxComplexity,
               allowUnresolved: allowUnresolved,
+              applications: applications,
             );
     } on SdkNotFoundException catch (e) {
       stderr.writeln(e.message);

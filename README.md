@@ -16,7 +16,7 @@ dallow builds on the Dart `analyzer`'s **resolved element model** — so the
 
 | Check | What it finds |
 | --- | --- |
-| **dead-code** | Top-level symbols (functions, classes, enums, mixins, extensions, typedefs, variables) **and class members** (methods, getters/setters, fields) unreachable from any entrypoint. Entrypoints are your `bin/`, `test/`, `example/` files and the public API surface under `lib/`. Only private symbols and `lib/src/` internals are reported — a legitimately-exported public symbol, or a public member of a public-API class, is never flagged as dead. Members reached through inheritance (an `@override`, an interface implementation, or a member overridden by a subtype) are kept, since they may be dispatched dynamically; a field initialised through a `this.x` constructor parameter counts as used. A conditional `import`/`export` (`if (dart.library.io) …`) keeps every alternate reachable whenever its default branch is, so platform-specific implementations are never reported dead. |
+| **dead-code** | Top-level symbols (functions, classes, enums, mixins, extensions, typedefs, variables) **and class members** (methods, getters/setters, fields) unreachable from any entrypoint. Entrypoints are your `bin/`, `test/`, `example/` files and the public API surface under `lib/`. Only private symbols and `lib/src/` internals are reported — a legitimately-exported public symbol, or a public member of a public-API class, is never flagged as dead (an application is the exception, see [Applications](#applications)). Members reached through inheritance (an `@override`, an interface implementation, or a member overridden by a subtype) are kept, since they may be dispatched dynamically; a field initialised through a `this.x` constructor parameter counts as used. A conditional `import`/`export` (`if (dart.library.io) …`) keeps every alternate reachable whenever its default branch is, so platform-specific implementations are never reported dead. |
 | **deps** | Dependencies declared in `pubspec.yaml` but never imported, packages imported but not declared, and dev-dependencies imported from `lib/`. Federated plugin implementations (`<base>_web`, `<base>_android`, `<base>_platform_interface`, …) are not flagged unused when their base plugin is declared. |
 | **circular** | Import cycles between files, found as strongly-connected components of the import graph. |
 | **duplication** | Structurally duplicated Dart token blocks. Identifiers and literals are normalised so copied code with renamed variables still matches; keywords and punctuation stay exact to avoid noisy matches. Directives (`import`, `export`, `part`, `library`) are skipped, so files that share an import header are not reported as duplicating each other. |
@@ -60,6 +60,7 @@ dallow complexity [path]   # only complexity metrics and health score
 | `--changed-since <ref>` | Only report findings in files changed since a git ref (the merge-base of `<ref>...HEAD`) — see [PR gate](#pr-gate) | off |
 | `--baseline <file>` | Suppress findings recorded in a baseline file, so the gate fails only on findings introduced after it was written | off |
 | `--write-baseline <file>` | Write the current findings to `<file>` as a baseline and exit `0`, instead of gating | off |
+| `--application <package>` | Analyse the named package as an application whose `lib/` is internal (repeatable; see [Applications](#applications)) | none |
 | `--allow-unresolved` | Analyse even when a file or an internal import could not be resolved (normally a missing `pub get`), reporting each gap as an `unresolved-source` warning instead of exiting `78` — see [Exit codes](#exit-codes) | off |
 | `--report-unused-ignores` | Emit an info-level `unused-ignore` finding for every `dallow-ignore` comment that suppressed nothing — see [Inline suppression](#inline-suppression-dallow-ignore) | off |
 
@@ -99,13 +100,44 @@ console and markdown reports prefix each finding with its package path, and JSON
 findings carry a `package` field. The exit code honours `--fail-on` evaluated
 **across all packages**.
 
+### Applications
+
+A library's public symbols are its API, so `dead-code` never reports them: some
+other package may use them. An application has no such caller, so everything
+public under its `lib/` is only used if the application itself reaches it.
+`--application <package>` (by the package's pubspec `name:`; repeat it for
+several) analyses that package so:
+
+- no symbol under `lib/` is public API and the export namespace is no root, so
+  an unreachable public function, class or member is reported like a private
+  one;
+- the roots are the consumer files (`bin/`, `test/`, `example/`, …), a top-level
+  `main` under `lib/`, an element annotated `@pragma('vm:entry-point')`, every
+  `toJson` method, and the members that take part in inheritance as before;
+- a declaration in a generated file (`*.g.dart`, `*.freezed.dart`,
+  `*.mocks.dart`) is never reported, but still keeps alive what it uses when it
+  is reachable.
+
+```sh
+dallow dead-code -r . --application my_app   # my_app is a package of the repo
+```
+
+With `--recursive` only the named packages change; the others are analysed as
+libraries. A name that no analysed package has is a usage error (exit `64`).
+
+The reference graph also follows operators (`a + b`, `-a`, `a[i]`, `a++`,
+`a += b`), an implicit `call()` (`object(arguments)`) and the getters an object
+pattern reads (`Type(:final getter)`), which name no identifier, and a member
+reached through a parameterized receiver (`Generic<int>().member`). This
+applies with and without `--application`.
+
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Nothing at or above the `--fail-on` threshold was found |
 | `1` | Findings at or above the `--fail-on` threshold |
-| `64` | Usage error (bad directory, bad `--max-cycle-size`, an unknown `--changed-since` ref, a non-git work tree, or an unreadable baseline) |
+| `64` | Usage error (bad directory, an `--application` that names no analysed package, bad `--max-cycle-size`, an unknown `--changed-since` ref, a non-git work tree, or an unreadable baseline) |
 | `69` | No Dart SDK could be located to back the analyzer |
 | `78` | A source file or an internal import (relative, or `package:<this package>/…`) could not be resolved — usually `pub get` has not been run. Reachability results from such a graph would be silently wrong, so dallow refuses unless `--allow-unresolved` is passed |
 
