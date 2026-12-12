@@ -12,8 +12,8 @@
   `--recursive` only the named packages change; a name no analysed package has
   exits `64`. Generated files are read even when `analysis_options.yaml`
   excludes them, so that they keep alive what only they use; their imports and
-  the complexity of their functions are not counted. Without the option nothing
-  changes.
+  the complexity of their functions are not counted. Without the option the
+  public API of a `lib/` stays public and generated files are read as before.
 - Dead code: the reference graph follows operators (binary, prefix, postfix,
   index and compound assignment), an implicit `call()` of an object, the
   getters an object pattern reads (`Type(:final getter)`), and a member reached
