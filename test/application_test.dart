@@ -144,6 +144,12 @@ void main() {
       expect(symbols, contains('Callback.neverCalled'));
     });
 
+    test('keeps a getter that a field of a subclass overrides', () {
+      expect(symbols, isNot(contains('ColumnsDefinition.title')));
+      expect(symbols, isNot(contains('ColumnsDefinition.label')));
+      expect(symbols, contains('ColumnsDefinition.unrelated'));
+    });
+
     test('counts a member used through a parameterized receiver', () {
       expect(symbols, isNot(contains('Generic.stored')));
       expect(symbols, isNot(contains('Generic.usedGeneric')));

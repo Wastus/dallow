@@ -16,6 +16,10 @@
   getters an object pattern reads (`Type(:final getter)`), and a member reached
   through a parameterized receiver (`Generic<int>().member`), which were not
   references before and made such members look unused.
+- Dead code: an explicit getter or setter that a field of a subclass overrides
+  is kept. The lookup of the overridden member stopped at the synthetic field
+  behind the getter, so the getter looked unused: the columns of a drift table
+  class, which the generated table overrides with fields, were all reported.
 - Dead code: refuse to analyse a package whose own source cannot be resolved —
   a file the analyzer returns no resolved unit for, or a relative /
   `package:<this package>/` import it cannot find (normally a missing

@@ -128,8 +128,9 @@ libraries. A name that no analysed package has is a usage error (exit `64`).
 The reference graph also follows operators (`a + b`, `-a`, `a[i]`, `a++`,
 `a += b`), an implicit `call()` (`object(arguments)`) and the getters an object
 pattern reads (`Type(:final getter)`), which name no identifier, and a member
-reached through a parameterized receiver (`Generic<int>().member`). This
-applies with and without `--application`.
+reached through a parameterized receiver (`Generic<int>().member`). A getter or
+setter that a field of a subclass overrides is an inheritance participant too.
+This applies with and without `--application`.
 
 ### Exit codes
 

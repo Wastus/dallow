@@ -1,3 +1,4 @@
+import 'columns.dart';
 import 'dead.dart';
 import 'entry.dart';
 import 'inherit.dart';
@@ -16,5 +17,6 @@ void main() {
   Payload(name: 'x');
   usesOperators();
   usesGeneric();
+  readsColumns();
   keepEntry();
 }

@@ -152,14 +152,16 @@ class DeadCodeCheck {
       if (enclosing is! InterfaceElement || name == null) continue;
 
       for (final supertype in enclosing.allSupertypes) {
-        final superMember = _lookupMember(supertype.element, name, element);
-        if (superMember == null) continue;
+        final overridden = _lookupMembers(supertype.element, name, element);
+        if (overridden.isEmpty) continue;
         // This member overrides a supertype member …
         participants.add(node);
         // … and (the reverse edge) the supertype member is overridden, so it
         // too must be kept even if nothing calls it directly.
-        final superNode = graph.memberNodeOf(superMember);
-        if (superNode != null) participants.add(superNode);
+        for (final superMember in overridden) {
+          final superNode = graph.memberNodeOf(superMember);
+          if (superNode != null) participants.add(superNode);
+        }
       }
     }
     return participants;
@@ -172,23 +174,34 @@ class DeadCodeCheck {
       e.metadata.hasVisibleForOverriding ||
       e.metadata.hasMustBeOverridden;
 
-  /// Looks up a member named [name] declared directly on [type], matching the
-  /// kind of [reference] (method/getter/setter/field).
-  Element? _lookupMember(
+  /// Looks up the members named [name] declared directly on [type] that
+  /// [reference] overrides or is overridden by, by the kind of [reference]
+  /// (method/getter/setter/field). A field replaces both the getter and the
+  /// setter of a supertype, so for a field all three are looked up: a
+  /// supertype's explicit getter has only a synthetic field behind it, which
+  /// is no registered member.
+  List<Element> _lookupMembers(
     InterfaceElement type,
     String name,
     Element reference,
   ) {
-    if (reference is MethodElement) return type.getMethod(name);
-    if (reference is GetterElement) return type.getGetter(name);
-    if (reference is SetterElement) return type.getSetter(name);
-    if (reference is FieldElement) {
-      return type.getField(name) ?? type.getGetter(name);
-    }
-    return type.getMethod(name) ??
-        type.getGetter(name) ??
-        type.getSetter(name) ??
-        type.getField(name);
+    final found = switch (reference) {
+      MethodElement() => [type.getMethod(name)],
+      GetterElement() => [type.getGetter(name)],
+      SetterElement() => [type.getSetter(name)],
+      FieldElement() => [
+          type.getField(name),
+          type.getGetter(name),
+          type.getSetter(name),
+        ],
+      _ => [
+          type.getMethod(name) ??
+              type.getGetter(name) ??
+              type.getSetter(name) ??
+              type.getField(name),
+        ],
+    };
+    return found.nonNulls.toList();
   }
 
   String _describe(CodeNode node) {
