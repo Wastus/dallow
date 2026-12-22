@@ -1,6 +1,7 @@
 import 'annotated.dart';
 import 'columns.g.dart';
 import 'dead.dart';
+import 'dispatch.dart';
 import 'doc_comments.dart';
 import 'entry.dart';
 import 'inherit.dart';
@@ -26,4 +27,5 @@ void main() {
   useNamelessExtension();
   useAnnotated();
   useDocComments();
+  useDispatch();
 }

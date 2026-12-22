@@ -16,7 +16,7 @@ dallow builds on the Dart `analyzer`'s **resolved element model** — so the
 
 | Check | What it finds |
 | --- | --- |
-| **dead-code** | Top-level symbols (functions, classes, enums, mixins, extensions, typedefs, variables) **and class members** (methods, getters/setters, fields) unreachable from any entrypoint. Entrypoints are your `bin/`, `test/`, `example/` files and the public API surface under `lib/`. Only private symbols and `lib/src/` internals are reported — a legitimately-exported public symbol, or a public member of a public-API class, is never flagged as dead (an application is the exception, see [Applications](#applications)). Members reached through inheritance (an `@override`, an interface implementation, or a member overridden by a subtype) are kept, since they may be dispatched dynamically; a field initialised through a `this.x` constructor parameter counts as used. A conditional `import`/`export` (`if (dart.library.io) …`) keeps every alternate reachable whenever its default branch is, so platform-specific implementations are never reported dead. |
+| **dead-code** | Top-level symbols (functions, classes, enums, mixins, extensions, typedefs, variables) **and class members** (methods, getters/setters, fields) unreachable from any entrypoint. Entrypoints are your `bin/`, `test/`, `example/` files and the public API surface under `lib/`. Only private symbols and `lib/src/` internals are reported — a legitimately-exported public symbol, or a public member of a public-API class, is never flagged as dead (an application is the exception, see [Applications](#applications)). Members reached through inheritance (an `@override`, an interface implementation, or a member overridden by a subtype) are kept, since they may be dispatched dynamically (an application keeps what a call reaches instead, see [Applications](#applications)); a field initialised through a `this.x` constructor parameter counts as used. A conditional `import`/`export` (`if (dart.library.io) …`) keeps every alternate reachable whenever its default branch is, so platform-specific implementations are never reported dead. |
 | **deps** | Dependencies declared in `pubspec.yaml` but never imported, packages imported but not declared, and dev-dependencies imported from `lib/`. Federated plugin implementations (`<base>_web`, `<base>_android`, `<base>_platform_interface`, …) are not flagged unused when their base plugin is declared. |
 | **circular** | Import cycles between files, found as strongly-connected components of the import graph. |
 | **duplication** | Structurally duplicated Dart token blocks. Identifiers and literals are normalised so copied code with renamed variables still matches; keywords and punctuation stay exact to avoid noisy matches. Directives (`import`, `export`, `part`, `library`) are skipped, so files that share an import header are not reported as duplicating each other. |
@@ -113,7 +113,12 @@ several) analyses that package so:
   one;
 - the roots are the consumer files (`bin/`, `test/`, `example/`, …), a top-level
   `main` under `lib/`, an element annotated `@pragma('vm:entry-point')`, every
-  `toJson` method, and the members that take part in inheritance as before;
+  `toJson` method, the implementation of a member declared outside the package
+  (`build`, `dispose`, `toString`, `==`: nothing analysed calls it) and a
+  declaration that a generated file overrides. No annotation is a root, and no
+  member is a root for overriding or being overridden: an interface member
+  that nothing calls is reported together with its implementations, and an
+  override in a test keeps nothing of `lib/` alive;
 - a declaration in a generated file (`*.g.dart`, `*.freezed.dart`,
   `*.mocks.dart`) is never reported, but still keeps alive what it uses when it
   is reachable. These files are read even when `analysis_options.yaml` lists
@@ -132,9 +137,15 @@ libraries. A name that no analysed package has is a usage error (exit `64`).
 The reference graph also follows operators (`a + b`, `-a`, `a[i]`, `a++`,
 `a += b`), an implicit `call()` (`object(arguments)`) and the getters an object
 pattern reads (`Type(:final getter)`), which name no identifier, and a member
-reached through a parameterized receiver (`Generic<int>().member`). A getter or
-setter that a field of a subclass overrides is an inheritance participant too.
-This applies with and without `--application`.
+reached through a parameterized receiver (`Generic<int>().member`). A call
+reaches every member of the package that overrides or implements the member it
+calls, one a type declares or one it inherits from a superclass or a mixin. A
+`[name]` in a doc comment is no reference, since it runs nothing. What the body
+of a nameless extension calls counts, and an unused one is reported as
+`<extension on Type>`; so does what the annotations of a field or top-level
+variable name. A getter or setter that a field of a subclass overrides is an
+inheritance participant without `--application`. These references apply with and
+without `--application`.
 
 ### Exit codes
 
@@ -280,9 +291,11 @@ In a GitHub Actions workflow, upload the file with
    references between them become edges (synthetic accessors are unwrapped to
    their backing field).
 3. Entrypoints seed a reachability walk over that graph — anything unreached and
-   not part of the public API is a dead-code candidate. Members reachable
-   through inheritance (overrides, interface members) are kept as roots so
-   dynamically-dispatched code is never false-flagged.
+   not part of the public API is a dead-code candidate. A member that
+   overrides or implements another is an edge target of it, since a call runs
+   it; for a library, members reachable through inheritance (overrides,
+   interface members) are also kept as roots, so dynamically-dispatched code is
+   never false-flagged. Doc comments are not walked.
 4. `pubspec.yaml` is cross-referenced against the `package:` imports actually
    present in the source tree, and the file-level import graph is scanned for
    cycles.

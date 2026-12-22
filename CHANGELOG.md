@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Dead code: a call reaches every member of the package that overrides or
+  implements the member it calls, one a type declares or one it inherits from a
+  superclass or a mixin (an implementation inherited from a superclass was
+  reported as unused). In an application the members that take part in
+  inheritance are no longer roots: an interface member that nothing calls is
+  reported together with its implementations, and an override in a test keeps
+  nothing of `lib/` alive. The roots left are the implementations of a member
+  declared outside the package (`build`, `dispose`, `toString`, `==`), whose
+  callers are not analysed, and a declaration that a generated file overrides.
+  No annotation is a root there. A library keeps its inheritance roots.
+- Dead code: a `[name]` in a doc comment is no reference. It resolves for
+  dartdoc but runs nothing, so a declaration that only a comment named was kept
+  alive.
+- Dead code: a nameless extension is a private node named `<extension on Type>`
+  with its members, so what its bodies call counts (every reference in them was
+  dropped) and an unused one is reported on its `extension` keyword. The
+  annotations of a field or top-level variable are references of that
+  declaration, as those of a class or method already were.
 - Dead code: `--application <package>` (repeatable) analyses the named
   package as an application. Its `lib/` is internal: no symbol there is public
   API, the export namespace is no root, and every unreachable top-level symbol

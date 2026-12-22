@@ -300,9 +300,110 @@ class CodeGraph {
         collection.contextFor(unit.path).currentSession,
       );
     }
+    graph._registerDispatch();
 
     return graph;
   }
+
+  /// Members that a caller the analysis does not see may call, so that nothing
+  /// of the package has to reach them: the implementation, in some type of the
+  /// package, of a member declared outside it (`build`, `dispose`, `toString`,
+  /// `==`), and a member that a member of a generated file overrides (the
+  /// generator wrote the override from it, as drift does for the columns of a
+  /// table class).
+  final Set<CodeNode> dispatchRoots = {};
+
+  /// Links each member to what runs when it is called. An object of a type
+  /// that is called through a supertype runs the implementation the type has
+  /// for the member: one it declares or one it inherits from a superclass or a
+  /// mixin. So each member a supertype declares reaches that implementation.
+  void _registerDispatch() {
+    final declared = <CodeNode, List<CodeNode>>{};
+    for (final member in _memberNodes.values) {
+      final owner = member.owner;
+      if (owner != null) declared.putIfAbsent(owner, () => []).add(member);
+    }
+    for (final typeNode in _nodes.values) {
+      final type = typeNode.element;
+      if (type is! InterfaceElement) continue;
+      final implementations = <CodeNode>{
+        ...?declared[typeNode],
+        ...[
+          for (final inherited in type.inheritedConcreteMembers.values)
+            memberNodeOf(inherited.baseElement),
+        ].nonNulls,
+      };
+      for (final implementation in implementations) {
+        _linkOverridden(typeNode, type, implementation);
+      }
+    }
+  }
+
+  /// Links the members that the supertypes of [type] declare under the name of
+  /// [implementation] to it, or roots it when one of them is declared outside
+  /// the package.
+  void _linkOverridden(
+    CodeNode typeNode,
+    InterfaceElement type,
+    CodeNode implementation,
+  ) {
+    final element = implementation.element;
+    if (!_isInstanceMember(element)) return;
+    for (final supertype in type.allSupertypes) {
+      for (final overridden in _instanceMembers(
+        supertype.element,
+        implementation.name,
+        element,
+      )) {
+        final target = memberNodeOf(overridden);
+        if (target == null) {
+          dispatchRoots.add(implementation);
+        } else if (!identical(target, implementation)) {
+          target.references.add(implementation);
+          if (implementation.isGenerated &&
+              identical(implementation.owner, typeNode)) {
+            dispatchRoots.add(target);
+          }
+        }
+      }
+    }
+  }
+
+  /// The instance members named [name] that [type] declares directly and that
+  /// a member of the kind of [reference] overrides or implements. A field
+  /// stands for a getter, a setter or both, so a field matches all three and
+  /// a getter or setter also matches a field. A supertype's explicit accessor
+  /// has only a synthetic field behind it, which is no member.
+  static List<Element> _instanceMembers(
+    InterfaceElement type,
+    String name,
+    Element reference,
+  ) {
+    final found = switch (reference) {
+      MethodElement() => [type.getMethod(name)],
+      GetterElement() => [type.getGetter(name), type.getField(name)],
+      SetterElement() => [type.getSetter(name), type.getField(name)],
+      FieldElement() => [
+          type.getField(name),
+          type.getGetter(name),
+          type.getSetter(name),
+        ],
+      _ => <Element?>[],
+    };
+    return [
+      for (final member in found.nonNulls)
+        if (!_isSyntheticProperty(member) && _isInstanceMember(member)) member,
+    ];
+  }
+
+  /// Whether [element] is a method, accessor or field of an instance. A
+  /// static member is never overridden: a subclass may declare an instance
+  /// member of the same name.
+  static bool _isInstanceMember(Element element) => switch (element) {
+        ExecutableElement() => !element.isStatic,
+        FieldElement() => !element.isStatic,
+        _ => false,
+      };
 
   /// Records every import or export in [result] of this package's own code
   /// that the analyzer could not resolve. Skipping such a directive silently

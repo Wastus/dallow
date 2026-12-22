@@ -91,10 +91,80 @@ void main() {
       expect(symbols, isNot(contains('encodeName')));
     });
 
-    test('keeps the members that take part in inheritance', () {
-      expect(symbols, isNot(contains('Shape.area')));
-      expect(symbols, isNot(contains('Circle.area')));
+    test('reports a member of a hierarchy that nothing calls', () {
+      // `area` is overridden, and nothing calls it through `Shape` or `Circle`.
+      expect(symbols, contains('Shape.area'));
+      expect(symbols, contains('Circle.area'));
+    });
+
+    test('keeps the override of a member that is called', () {
+      // `shape.name` calls `Shape.name`, which runs `Circle.name`.
+      expect(symbols, isNot(contains('Shape.name')));
       expect(symbols, isNot(contains('Circle.name')));
+    });
+
+    test('reports an interface member nothing calls with its implementation',
+        () {
+      expect(symbols, contains('RoundRepository.deleteById'));
+      expect(symbols, contains('DriftRoundRepository.deleteById'));
+      expect(symbols, isNot(contains('RoundRepository.save')));
+      expect(symbols, isNot(contains('DriftRoundRepository.save')));
+    });
+
+    test('lets a call reach every implementation of the member it calls', () {
+      for (final name in [
+        'InheritedBase.run', // inherited from a superclass
+        'RunMixin.run', // inherited from a mixin
+        'Runner.run', // declared by an enum
+        'BoundImpl.boundCall', // called through the bound of a type parameter
+        'IntStore.put', // implements a generic interface
+        'NamedImpl.label', // a field that implements a getter
+        'NamedImpl.mark', // and one that implements a setter
+        'Named.mark',
+        'Iface.run',
+        'Bound.boundCall',
+        'Store.put',
+        'Named.label',
+      ]) {
+        expect(symbols, isNot(contains(name)), reason: '$name runs');
+      }
+    });
+
+    test('reports what the same types declare and nothing calls', () {
+      for (final name in [
+        'Bound.boundUnused',
+        'BoundImpl.boundUnused',
+        'Store.drop',
+        'IntStore.drop',
+        'Named.unusedLabel',
+        'NamedImpl.unusedLabel',
+      ]) {
+        expect(symbols, contains(name), reason: '$name is called by nothing');
+      }
+    });
+
+    test('keeps an implementation of a member declared outside the package',
+        () {
+      for (final name in [
+        'Outside.toString',
+        'Outside.==',
+        'Outside.hashCode',
+        'Describing.toString',
+        'Plain.toString',
+      ]) {
+        expect(symbols, isNot(contains(name)), reason: '$name is called');
+      }
+      expect(symbols, contains('Describing.describeUnused'));
+    });
+
+    test('does not let a static member be overridden', () {
+      expect(symbols, isNot(contains('StaticBase.shadowed')));
+      expect(symbols, contains('StaticSub.shadowed'));
+    });
+
+    test('keeps nothing of lib alive because a test overrides it', () {
+      expect(symbols, contains('Fakeable.onlyTheFakeOverrides'));
+      expect(symbols, contains('RealFakeable.onlyTheFakeOverrides'));
     });
 
     test('never reports a declaration of a generated file', () {

@@ -125,6 +125,14 @@ void main() {
       expect(symbols, isNot(contains('roundedPlaces')));
     });
 
+    test(
+        'does not flag an implementation that a call through an interface runs',
+        () {
+      // `RunBase.run` is inherited by the class that implements `Runnable`.
+      expect(symbols, isNot(contains('RunBase.run')));
+      expect(symbols, isNot(contains('Runnable.run')));
+    });
+
     test('does not flag what a nameless extension in lib/src calls', () {
       // Nothing names `extension on Account`; its body is the only caller.
       expect(symbols, isNot(contains('Account.copyWith')));
@@ -405,10 +413,10 @@ void main() {
       final health = findings.singleWhere(
         (f) => f.kind == CheckKind.projectHealth,
       );
-      expect(health.message, contains('Project health score: 97/100'));
-      expect(health.message, contains('34 function(s) analysed'));
+      expect(health.message, contains('Project health score: 98/100'));
+      expect(health.message, contains('37 function(s) analysed'));
       expect(health.message, contains('complexity penalty 0'));
-      expect(health.message, contains('findings penalty 3'));
+      expect(health.message, contains('findings penalty 2'));
     });
   });
 
