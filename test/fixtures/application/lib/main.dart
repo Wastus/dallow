@@ -1,3 +1,4 @@
+import 'annotated.dart';
 import 'columns.g.dart';
 import 'dead.dart';
 import 'entry.dart';
@@ -22,4 +23,5 @@ void main() {
   readsColumns();
   keepEntry();
   useNamelessExtension();
+  useAnnotated();
 }

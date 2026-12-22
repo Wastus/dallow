@@ -860,7 +860,10 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
     final variables = node.fields.variables;
     final first =
         variables.isEmpty ? null : variables.first.declaredFragment?.element;
-    _withOwner(first, () => node.fields.type?.accept(this));
+    _withOwner(first, () {
+      node.metadata.accept(this);
+      node.fields.type?.accept(this);
+    });
     for (final variable in variables) {
       _withOwner(
           variable.declaredFragment?.element, () => variable.accept(this));
@@ -893,7 +896,10 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
     final variables = node.variables.variables;
     final first =
         variables.isEmpty ? null : variables.first.declaredFragment?.element;
-    _withOwner(first, () => node.variables.type?.accept(this));
+    _withOwner(first, () {
+      node.metadata.accept(this);
+      node.variables.type?.accept(this);
+    });
     for (final variable in variables) {
       _withOwner(
           variable.declaredFragment?.element, () => variable.accept(this));

@@ -184,6 +184,12 @@ void main() {
       expect(symbols, contains('Boxed.unread'));
     });
 
+    test('counts what the annotation of a field or variable names', () {
+      expect(symbols, isNot(contains('onlyAFieldAnnotationNamesIt')));
+      expect(symbols, isNot(contains('onlyAVariableAnnotationNamesIt')));
+      expect(symbols, contains('nothingNamesIt'));
+    });
+
     test('counts what a nameless extension calls', () {
       // Nothing names `extension on Grant`, so its bodies are the only place
       // that reaches these: unqualified, through `this`, on another receiver
