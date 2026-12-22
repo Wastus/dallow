@@ -489,18 +489,19 @@ class CodeGraph {
 
     for (final element in _topLevelElements(result.libraryElement)) {
       final fragment = element.firstFragment;
-      final name = element.name;
+      final name = _declarationName(element);
       if (name == null || name.isEmpty) continue;
       if (_isSyntheticProperty(element)) continue;
       if (result.path != fragment.libraryFragment?.source.fullName) continue;
 
-      final isPrivate = name.startsWith('_');
+      // A nameless extension is private to its library by construction.
+      final isPrivate = _isNamelessExtension(element) || name.startsWith('_');
       final node = CodeNode(
         element: element,
         name: name,
         absolutePath: result.path,
         relativePath: relativePath,
-        line: _lineOf(result, fragment.nameOffset),
+        line: _lineOf(result, fragment.nameOffset ?? fragment.offset),
         isPrivate: isPrivate,
         isUnderLibSrc: isUnderLibSrc,
         isConsumerFile: isConsumerFile,
@@ -526,6 +527,20 @@ class CodeGraph {
       }
     }
   }
+
+  /// The name a top-level declaration is reported under. A nameless extension
+  /// (`extension on Grant { ... }`) has none, so it is named by the type it
+  /// extends: `<extension on Grant>`. Without a node, every reference inside
+  /// its body would be dropped.
+  static String? _declarationName(Element element) {
+    if (element is ExtensionElement && _isNamelessExtension(element)) {
+      return '<extension on ${element.extendedType.getDisplayString()}>';
+    }
+    return element.name;
+  }
+
+  static bool _isNamelessExtension(Element element) =>
+      element is ExtensionElement && (element.name?.isEmpty ?? true);
 
   /// Registers the declared members (methods, explicit getters/setters and
   /// fields) of [type] as member nodes owned by [owner]. Synthetic members,
@@ -576,7 +591,7 @@ class CodeGraph {
         isEntryPoint: applicationLib && _isEntryPoint(element),
         isMember: true,
         owner: owner,
-        enclosingName: type.name,
+        enclosingName: owner.name,
       );
     }
   }

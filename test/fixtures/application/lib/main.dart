@@ -4,6 +4,7 @@ import 'entry.dart';
 import 'inherit.dart';
 import 'json.dart';
 import 'model.g.dart';
+import 'nameless_extension.dart';
 import 'operators.dart';
 import 'used.dart';
 
@@ -20,4 +21,5 @@ void main() {
   usesIncrements();
   readsColumns();
   keepEntry();
+  useNamelessExtension();
 }

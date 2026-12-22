@@ -120,6 +120,14 @@ void main() {
       expect(symbols, isNot(contains('_Shape.area')));
     });
 
+    test('does not flag what a nameless extension in lib/src calls', () {
+      // Nothing names `extension on Account`; its body is the only caller.
+      expect(symbols, isNot(contains('Account.copyWith')));
+      expect(symbols, isNot(contains('_calledByNameless')));
+      expect(symbols, contains('<extension on Account>.unusedInNameless'));
+      expect(symbols, isNot(contains('<extension on Account>.total')));
+    });
+
     test('does not flag a used public method of an internal class', () {
       expect(symbols, isNot(contains('InternalService.compute')));
     });
@@ -393,7 +401,7 @@ void main() {
         (f) => f.kind == CheckKind.projectHealth,
       );
       expect(health.message, contains('Project health score: 97/100'));
-      expect(health.message, contains('27 function(s) analysed'));
+      expect(health.message, contains('32 function(s) analysed'));
       expect(health.message, contains('complexity penalty 0'));
       expect(health.message, contains('findings penalty 3'));
     });

@@ -183,6 +183,48 @@ void main() {
       expect(symbols, isNot(contains('Boxed.other')));
       expect(symbols, contains('Boxed.unread'));
     });
+
+    test('counts what a nameless extension calls', () {
+      // Nothing names `extension on Grant`, so its bodies are the only place
+      // that reaches these: unqualified, through `this`, on another receiver
+      // and as a top-level function.
+      for (final name in [
+        'Grant.copyWith',
+        'Grant.viaThis',
+        'Grant.viaOther',
+        'helperOfNameless',
+      ]) {
+        expect(symbols, isNot(contains(name)), reason: '$name is called');
+      }
+      expect(symbols, contains('Grant.neverCalled'));
+    });
+
+    test('names the members of a nameless extension by the type it extends',
+        () {
+      expect(symbols, contains('<extension on Grant>.unusedInNameless'));
+      expect(symbols, isNot(contains('<extension on Grant>')));
+      for (final name in ['revoke', 'revokeThis', 'revokeOther', 'helper']) {
+        expect(symbols, isNot(contains('<extension on Grant>.$name')));
+      }
+    });
+
+    test('reports an unused nameless extension on its keyword line', () {
+      final unused = findings.singleWhere(
+        (f) => f.symbol == '<extension on List<Grant>>',
+      );
+      expect(unused.file, 'lib/nameless_extension.dart');
+      final lines = File(p.join(fixture, unused.file)).readAsLinesSync();
+      expect(
+        unused.line,
+        lines.indexWhere((l) => l.startsWith('extension on List<Grant>')) + 1,
+      );
+      expect(unused.message, contains('extension'));
+      // The members of a dead type are not listed again.
+      expect(
+        symbols,
+        isNot(contains('<extension on List<Grant>>.unusedExtensionMember')),
+      );
+    });
   });
 
   group('generated files of an application', () {
