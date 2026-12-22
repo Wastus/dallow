@@ -16,14 +16,15 @@ import 'package:dallow/src/graph/code_graph.dart';
 /// it is unreachable from those roots and is either private or lives under
 /// `lib/src/`.
 ///
-/// **Member roots** (reachable) are: members declared in consumer files; public
-/// members of public-API classes (callable by external code); and members that
-/// participate in inheritance — anything annotated `@override`/`@protected`/…,
-/// any member overriding a supertype member, and any member overridden by a
-/// subtype (it may be invoked through dynamic dispatch). A member is reported
-/// when it is unreachable, not an inheritance participant, and either private
-/// or declared on a non-public-API (e.g. `lib/src`) type. Public members of
-/// public-API classes are never reported — exactly as for top-level symbols.
+/// **Member roots** of a library (reachable) are: members declared in consumer
+/// files; public members of public-API classes (callable by external code); and
+/// members that participate in inheritance — anything annotated
+/// `@override`/`@protected`/…, any member overriding a supertype member, and any
+/// member overridden by a subtype (it may be invoked through dynamic dispatch).
+/// A member is reported when it is unreachable, not an inheritance participant,
+/// and either private or declared on a non-public-API (e.g. `lib/src`) type.
+/// Public members of public-API classes are never reported — exactly as for
+/// top-level symbols. An application has other member roots, below.
 ///
 /// **What a call reaches.** A reference to a member is also a reference to
 /// every member of the package that overrides or implements it, one a type

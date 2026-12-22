@@ -143,9 +143,9 @@ calls, one a type declares or one it inherits from a superclass or a mixin. A
 `[name]` in a doc comment is no reference, since it runs nothing. What the body
 of a nameless extension calls counts, and an unused one is reported as
 `<extension on Type>`; so does what the annotations of a field or top-level
-variable name. A getter or setter that a field of a subclass overrides is an
-inheritance participant without `--application`. These references apply with and
-without `--application`.
+variable name. These references hold with and without `--application`. Without
+it, the members that take part in inheritance are roots as well (a getter or
+setter that a field of a subclass overrides is one too).
 
 ### Exit codes
 
