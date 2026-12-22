@@ -29,7 +29,9 @@ import 'package:dallow/src/graph/code_graph.dart';
 /// **What a call reaches.** A reference to a member is also a reference to
 /// every member of the package that overrides or implements it, one a type
 /// declares or one it inherits from a superclass or a mixin, because an object
-/// of that type runs it. A doc comment's `[name]` runs nothing and is no
+/// of that type runs it; a mixin's member also reaches what its `super` call
+/// runs, the implementation of the mixin applied before it or of the
+/// superclass. A doc comment's `[name]` runs nothing and is no
 /// reference; a nameless extension is a private node named
 /// `<extension on Type>`, so what its members call counts; the annotations of a
 /// field or a top-level variable are references of that declaration.
@@ -41,13 +43,13 @@ import 'package:dallow/src/graph/code_graph.dart';
 /// top-level `main`, elements annotated `@pragma('vm:entry-point')`, every
 /// `toJson` method and [CodeGraph.dispatchRoots]: the implementations of a
 /// member declared outside the package (`build`, `toString`, `==`), whose
-/// callers are not analysed, and the declarations a generated file overrides.
-/// No annotation is a root and no member is one for overriding or being
-/// overridden: an interface member that nothing calls is reported together
-/// with its implementations, and a fake in a test keeps nothing of `lib/`
-/// alive. Declarations of generated files (`*.g.dart`, `*.freezed.dart`,
-/// `*.mocks.dart`) are never reported, but still pass reachability on to what
-/// they use.
+/// callers are not analysed, and the declarations a generated file of `lib/`
+/// overrides. No other annotation is a root and no member is one for
+/// overriding or being overridden: an interface member that nothing calls is
+/// reported together with its implementations, and a fake in a test, a
+/// generated mock included, keeps nothing of `lib/` alive. Declarations of
+/// generated files (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`) are never
+/// reported, but still pass reachability on to what they use.
 ///
 /// The check is deliberately conservative: a false "dead member" is worse than
 /// a miss. A library keeps anything reachable through inheritance or an

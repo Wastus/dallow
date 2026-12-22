@@ -100,6 +100,30 @@ class StaticSub extends StaticBase {
   void shadowed() {}
 }
 
+// A `super` call in a mixin runs the implementation of whatever the mixin is
+// applied after: the mixin applied before it, or the superclass.
+abstract class Greeter {
+  void greet();
+}
+
+class BaseGreeter implements Greeter {
+  @override
+  void greet() {}
+}
+
+mixin Polite {
+  void greet() {}
+}
+
+mixin Loud on Greeter {
+  @override
+  void greet() {
+    super.greet();
+  }
+}
+
+class Fancy extends BaseGreeter with Polite, Loud {}
+
 // What the VM and the SDK call, which the analysis does not see.
 class Outside {
   @override
@@ -138,6 +162,17 @@ class RealFakeable implements Fakeable {
   void onlyTheFakeOverrides() {}
 }
 
+// A mock that a generator wrote into a test overrides an interface member the
+// same way, and keeps nothing of lib/ alive either.
+abstract class Mockable {
+  void onlyTheMockOverrides();
+}
+
+class RealMockable implements Mockable {
+  @override
+  void onlyTheMockOverrides() {}
+}
+
 void useDispatch() {
   final RoundRepository repository = DriftRoundRepository();
   repository.save(1);
@@ -157,4 +192,7 @@ void useDispatch() {
   UsesDescribing();
   UsesPlain();
   RealFakeable();
+  RealMockable();
+  final Greeter greeter = Fancy();
+  greeter.greet();
 }

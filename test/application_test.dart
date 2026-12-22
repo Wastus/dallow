@@ -121,6 +121,10 @@ void main() {
         'NamedImpl.label', // a field that implements a getter
         'NamedImpl.mark', // and one that implements a setter
         'Named.mark',
+        'Polite.greet', // run by the super call of the mixin applied after it
+        'Loud.greet',
+        'BaseGreeter.greet',
+        'Greeter.greet',
         'Iface.run',
         'Bound.boundCall',
         'Store.put',
@@ -165,6 +169,12 @@ void main() {
     test('keeps nothing of lib alive because a test overrides it', () {
       expect(symbols, contains('Fakeable.onlyTheFakeOverrides'));
       expect(symbols, contains('RealFakeable.onlyTheFakeOverrides'));
+    });
+
+    test('keeps nothing of lib alive because a generated mock overrides it',
+        () {
+      expect(symbols, contains('Mockable.onlyTheMockOverrides'));
+      expect(symbols, contains('RealMockable.onlyTheMockOverrides'));
     });
 
     test('never reports a declaration of a generated file', () {
@@ -223,6 +233,24 @@ void main() {
     test('counts an implicit call() of an object', () {
       expect(symbols, isNot(contains('Callback.call')));
       expect(symbols, contains('Callback.neverCalled'));
+    });
+
+    test('counts a call() and an operator that only an expression runs', () {
+      // `runIt(task)` tears off `call` of an object, and `< lowLimit` in a
+      // pattern calls an operator: neither names the member.
+      for (final name in [
+        'Task.call',
+        'TaskImpl.call',
+        'PlainCallable.call',
+        'Ranked.<',
+        'Rank.<',
+      ]) {
+        expect(symbols, isNot(contains(name)), reason: '$name runs');
+      }
+      expect(symbols, contains('Task.neverRun'));
+      expect(symbols, contains('TaskImpl.neverRun'));
+      expect(symbols, contains('Ranked.>'));
+      expect(symbols, contains('Rank.>'));
     });
 
     test('keeps a getter that a field of a subclass overrides', () {

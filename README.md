@@ -115,10 +115,11 @@ several) analyses that package so:
   `main` under `lib/`, an element annotated `@pragma('vm:entry-point')`, every
   `toJson` method, the implementation of a member declared outside the package
   (`build`, `dispose`, `toString`, `==`: nothing analysed calls it) and a
-  declaration that a generated file overrides. No annotation is a root, and no
-  member is a root for overriding or being overridden: an interface member
-  that nothing calls is reported together with its implementations, and an
-  override in a test keeps nothing of `lib/` alive;
+  declaration that a generated file of `lib/` overrides. No other annotation
+  is a root, and no member is a root for overriding or being overridden: an
+  interface member that nothing calls is reported together with its
+  implementations, and an override in a test, a generated mock included, keeps
+  nothing of `lib/` alive;
 - a declaration in a generated file (`*.g.dart`, `*.freezed.dart`,
   `*.mocks.dart`) is never reported, but still keeps alive what it uses when it
   is reachable. These files are read even when `analysis_options.yaml` lists
@@ -135,11 +136,15 @@ With `--recursive` only the named packages change; the others are analysed as
 libraries. A name that no analysed package has is a usage error (exit `64`).
 
 The reference graph also follows operators (`a + b`, `-a`, `a[i]`, `a++`,
-`a += b`), an implicit `call()` (`object(arguments)`) and the getters an object
-pattern reads (`Type(:final getter)`), which name no identifier, and a member
-reached through a parameterized receiver (`Generic<int>().member`). A call
-reaches every member of the package that overrides or implements the member it
-calls, one a type declares or one it inherits from a superclass or a mixin. A
+`a += b`), an implicit `call()` (`object(arguments)`, or an object passed where
+a function is expected), the operator of a relational pattern (`case < limit`)
+and the getters an object pattern reads (`Type(:final getter)`), which name no
+identifier, and a member reached through a parameterized receiver
+(`Generic<int>().member`). A call reaches every member of the package that
+overrides or implements the member it calls, one a type declares or one it
+inherits from a superclass or a mixin; a mixin's member also reaches what its
+`super` call runs, the implementation of the mixin applied before it or of the
+superclass. A
 `[name]` in a doc comment is no reference, since it runs nothing. What the body
 of a nameless extension calls counts, and an unused one is reported as
 `<extension on Type>`; so does what the annotations of a field or top-level

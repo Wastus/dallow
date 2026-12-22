@@ -4,6 +4,7 @@ import 'dead.dart';
 import 'dispatch.dart';
 import 'doc_comments.dart';
 import 'entry.dart';
+import 'implicit_use.dart';
 import 'inherit.dart';
 import 'json.dart';
 import 'model.g.dart';
@@ -28,4 +29,5 @@ void main() {
   useAnnotated();
   useDocComments();
   useDispatch();
+  useImplicitly();
 }

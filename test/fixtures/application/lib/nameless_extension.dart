@@ -27,7 +27,9 @@ extension on Grant {
   void unusedInNameless() {}
 }
 
-// A nameless extension nothing can reach: reported as a whole, on its keyword.
+/// A nameless extension nothing can reach, with a doc comment and an
+/// annotation above it: reported as a whole, on its keyword.
+@Deprecated('nothing uses it')
 extension on List<Grant> {
   void unusedExtensionMember() {}
 }

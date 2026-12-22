@@ -308,9 +308,10 @@ class CodeGraph {
   /// Members that a caller the analysis does not see may call, so that nothing
   /// of the package has to reach them: the implementation, in some type of the
   /// package, of a member declared outside it (`build`, `dispose`, `toString`,
-  /// `==`), and a member that a member of a generated file overrides (the
-  /// generator wrote the override from it, as drift does for the columns of a
-  /// table class).
+  /// `==`), and a member that a member of a generated file of `lib/` overrides
+  /// (the generator wrote the override from it, as drift does for the columns
+  /// of a table class). A generated file of a test, a mock, keeps nothing
+  /// alive: it only overrides what the tests need.
   final Set<CodeNode> dispatchRoots = {};
 
   /// Links each member to what runs when it is called. An object of a type
@@ -323,10 +324,11 @@ class CodeGraph {
       final owner = member.owner;
       if (owner != null) declared.putIfAbsent(owner, () => []).add(member);
     }
+    final implementationsOf = <Element, Set<CodeNode>>{};
     for (final typeNode in _nodes.values) {
       final type = typeNode.element;
       if (type is! InterfaceElement) continue;
-      final implementations = <CodeNode>{
+      final implementations = implementationsOf[type] = <CodeNode>{
         ...?declared[typeNode],
         ...[
           for (final inherited in type.inheritedConcreteMembers.values)
@@ -335,6 +337,44 @@ class CodeGraph {
       };
       for (final implementation in implementations) {
         _linkOverridden(typeNode, type, implementation);
+      }
+    }
+    for (final type in implementationsOf.keys) {
+      _linkSuperCalls(type as InterfaceElement, implementationsOf);
+    }
+  }
+
+  /// Links the member of a mixin to the implementation its `super` call runs.
+  /// A mixin applied to a class runs, for `super.name()`, the implementation of
+  /// the class it is applied after: the mixin applied before it, or else the
+  /// superclass. The call itself resolves to the member the mixin's `on` type
+  /// declares, so nothing else connects the two. A mixin that does not call
+  /// `super` keeps the implementation too, which errs toward keeping code.
+  void _linkSuperCalls(
+    InterfaceElement type,
+    Map<Element, Set<CodeNode>> implementationsOf,
+  ) {
+    final applied = <Element>[
+      if (type.supertype != null) type.supertype!.element,
+      ...type.mixins.map((mixin) => mixin.element),
+    ];
+    for (var after = 1; after < applied.length; after++) {
+      for (final later
+          in implementationsOf[applied[after]] ?? const <CodeNode>{}) {
+        if (!_isInstanceMember(later.element)) continue;
+        for (var before = after - 1; before >= 0; before--) {
+          final earlier = [
+            for (final candidate
+                in implementationsOf[applied[before]] ?? const <CodeNode>{})
+              if (candidate.name == later.name &&
+                  !identical(candidate, later) &&
+                  _isInstanceMember(candidate.element))
+                candidate,
+          ];
+          if (earlier.isEmpty) continue;
+          later.references.addAll(earlier);
+          break;
+        }
       }
     }
   }
@@ -361,6 +401,7 @@ class CodeGraph {
         } else if (!identical(target, implementation)) {
           target.references.add(implementation);
           if (implementation.isGenerated &&
+              !implementation.isConsumerFile &&
               identical(implementation.owner, typeNode)) {
             dispatchRoots.add(target);
           }
@@ -602,7 +643,7 @@ class CodeGraph {
         name: name,
         absolutePath: result.path,
         relativePath: relativePath,
-        line: _lineOf(result, fragment.nameOffset ?? fragment.offset),
+        line: _lineOf(result, _nameOffsetOf(result, fragment)),
         isPrivate: isPrivate,
         isUnderLibSrc: isUnderLibSrc,
         isConsumerFile: isConsumerFile,
@@ -627,6 +668,21 @@ class CodeGraph {
         );
       }
     }
+  }
+
+  /// Where the name of the declaration of [fragment] stands. A nameless
+  /// extension has none, so its `extension` keyword stands for it: the offset
+  /// of the fragment is the start of the doc comment and the annotations above.
+  static int? _nameOffsetOf(ResolvedUnitResult result, Fragment fragment) {
+    final nameOffset = fragment.nameOffset;
+    if (nameOffset != null) return nameOffset;
+    for (final declaration in result.unit.declarations) {
+      if (declaration is ExtensionDeclaration &&
+          identical(declaration.declaredFragment, fragment)) {
+        return declaration.extensionKeyword.offset;
+      }
+    }
+    return fragment.offset;
   }
 
   /// The name a top-level declaration is reported under. A nameless extension
@@ -1027,8 +1083,9 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
   }
 
   // The expressions below name no identifier for the member they use: an
-  // operator, an implicit `call` or a getter an object pattern reads. Only the
-  // element the analyzer resolved connects them to the declaration.
+  // operator, an implicit `call` (a call of an object or its tear-off), the
+  // operator of a relational pattern or a getter an object pattern reads. Only
+  // the element the analyzer resolved connects them to the declaration.
 
   @override
   void visitBinaryExpression(BinaryExpression node) {
@@ -1082,6 +1139,21 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
     // `Type(:final getter)` reads `getter` without naming it as an expression.
     _record(node.element);
     super.visitPatternField(node);
+  }
+
+  @override
+  void visitImplicitCallReference(ImplicitCallReference node) {
+    // An object passed where a function type is expected is torn off at its
+    // `call` method (`run(object)`).
+    _record(node.element);
+    super.visitImplicitCallReference(node);
+  }
+
+  @override
+  void visitRelationalPattern(RelationalPattern node) {
+    // `case < limit` calls the operator `<` of the matched value's type.
+    _record(node.element);
+    super.visitRelationalPattern(node);
   }
 
   void _record(Element? element) {

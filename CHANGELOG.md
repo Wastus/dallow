@@ -10,8 +10,15 @@
   reported together with its implementations, and an override in a test keeps
   nothing of `lib/` alive. The roots left are the implementations of a member
   declared outside the package (`build`, `dispose`, `toString`, `==`), whose
-  callers are not analysed, and a declaration that a generated file overrides.
-  No annotation is a root there. A library keeps its inheritance roots.
+  callers are not analysed, and a declaration that a generated file of `lib/`
+  overrides (a mock generated into a test keeps nothing alive). No other
+  annotation than `@pragma('vm:entry-point')` is a root there. A library keeps
+  its inheritance roots. A mixin's member also reaches what its `super` call
+  runs, the implementation of the mixin applied before it or of the
+  superclass.
+- Dead code: the `call` method of an object passed where a function is
+  expected, and the operator of a relational pattern (`case < limit`), are
+  references; neither names the member.
 - Dead code: a `[name]` in a doc comment is no reference. It resolves for
   dartdoc but runs nothing, so a declaration that only a comment named was kept
   alive.
