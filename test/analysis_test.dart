@@ -120,6 +120,11 @@ void main() {
       expect(symbols, isNot(contains('_Shape.area')));
     });
 
+    test('flags a lib/src declaration that only a doc comment names', () {
+      expect(symbols, contains('onlyTheCommentNamesIt'));
+      expect(symbols, isNot(contains('roundedPlaces')));
+    });
+
     test('does not flag what a nameless extension in lib/src calls', () {
       // Nothing names `extension on Account`; its body is the only caller.
       expect(symbols, isNot(contains('Account.copyWith')));
@@ -401,7 +406,7 @@ void main() {
         (f) => f.kind == CheckKind.projectHealth,
       );
       expect(health.message, contains('Project health score: 97/100'));
-      expect(health.message, contains('32 function(s) analysed'));
+      expect(health.message, contains('34 function(s) analysed'));
       expect(health.message, contains('complexity penalty 0'));
       expect(health.message, contains('findings penalty 3'));
     });

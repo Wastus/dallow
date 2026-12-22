@@ -37,8 +37,8 @@ class CtorOnlyField {
 }
 
 /// A top-level (`lib/src`, private) function referenced *only* from the dead
-/// member `InternalService._unusedHelper` (plain text, not a doc link, so this
-/// comment records no edge of its own). It is reportable in principle, but must
+/// member `InternalService._unusedHelper` (a doc comment records no edge, so
+/// this one adds none of its own). It is reportable in principle, but must
 /// not be flagged: the reachable enclosing class records the use, so a dead
 /// member can never demote a top-level symbol.
 int _usedOnlyByDeadMember() => 7;

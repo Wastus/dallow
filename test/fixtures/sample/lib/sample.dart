@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:path/path.dart' as p;
 
+import 'src/documented.dart';
 import 'src/internal_for_typedef.dart';
 import 'src/members.dart';
 import 'src/nameless.dart';
@@ -23,6 +24,7 @@ String runSample() {
     used(),
     p.basename('a/b'),
     describeService(),
+    '${roundedPlaces()}',
     '${describeNameless()}',
     platformName(),
     '${makeCircle()}'

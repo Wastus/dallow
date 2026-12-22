@@ -184,6 +184,17 @@ void main() {
       expect(symbols, contains('Boxed.unread'));
     });
 
+    test('counts no reference of a doc comment as a use', () {
+      expect(symbols, contains('Milestone.maxDigits'));
+      expect(symbols, contains('getForTrainer'));
+      // Controls: nothing names these in a comment either.
+      expect(symbols, contains('Milestone.namedByNoComment'));
+      expect(symbols, contains('getForNobody'));
+      // What the code of the documented declarations calls stays used.
+      expect(symbols, isNot(contains('Milestone.parse')));
+      expect(symbols, isNot(contains('watchForTrainer')));
+    });
+
     test('counts what the annotation of a field or variable names', () {
       expect(symbols, isNot(contains('onlyAFieldAnnotationNamesIt')));
       expect(symbols, isNot(contains('onlyAVariableAnnotationNamesIt')));

@@ -907,6 +907,13 @@ class _ReferenceVisitor extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitComment(Comment node) {
+    // A `[name]` in a doc comment resolves to its declaration, so that dartdoc
+    // can link it, but it runs nothing: a declaration that only a comment
+    // names is unused.
+  }
+
+  @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
     _record(node.element);
     super.visitSimpleIdentifier(node);
